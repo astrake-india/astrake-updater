@@ -1,0 +1,24 @@
+[package]
+name = "astrake-tauri-updater"
+version = "0.2.0"
+edition = "2021"
+license = "MIT"
+authors = ["Astrake India <office@astrake.com>"]
+description = "Reusable Tauri v2 safe-update orchestrator with preflight hooks, database backup trigger, sidecar shutdown, SHA-256 verified Recovery Points (max 3), and 1-click rollback."
+repository = "https://github.com/astrake-india/astrake-updater"
+homepage = "https://github.com/astrake-india/astrake-updater"
+documentation = "https://docs.rs/astrake-tauri-updater"
+readme = "README.md"
+keywords = ["tauri", "updater", "recovery", "rollback", "astrake"]
+categories = ["development-tools"]
+
+[features]
+default = []
+tauri-v2 = ["dep:tauri", "dep:tauri-plugin-updater"]
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+tauri = { version = "2", optional = true }
+tauri-plugin-updater = { version = "2", optional = true }

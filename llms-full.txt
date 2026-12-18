@@ -1,0 +1,617 @@
+# @astrake/updater — Complete Verified Contract (v0.2.0)
+
+## 1. Exported TypeScript Symbols (`@astrake/updater`)
+```json
+[
+  "ARTIFACT_KINDS",
+  "ASTRAKE_PATCH_MAGIC",
+  "DEFAULT_EDGE_ORIGIN",
+  "DesktopChannelManifestSchema",
+  "DesktopPlatformArtifactSchema",
+  "FirmwareArtifactMetaSchema",
+  "FirmwareChannelManifestSchema",
+  "OtaClient",
+  "PATCH_TIERS",
+  "PatchCatalogEntrySchema",
+  "PatchChannelManifestSchema",
+  "PatchFileEntrySchema",
+  "PatchManifestSchema",
+  "ProductUpdaterManifestSchema",
+  "UPDATE_CHANNELS",
+  "buildCanonicalPatchSigningPayload",
+  "buildDefaultUpdaterManifest",
+  "canonicalSortValue",
+  "canonicalizeJson",
+  "createEd25519PublicKeyFromHex",
+  "defineProductUpdaterManifest",
+  "generateEd25519KeyPair",
+  "loadUpdaterManifestFile",
+  "packPatchBundle",
+  "runUpdaterDoctor",
+  "sanitizeBundleRelativePath",
+  "scaffoldUpdaterFiles",
+  "signDetachedBytes",
+  "signDomainDigest",
+  "signPatchManifest",
+  "swapDirAtomic",
+  "unpackAndVerifyPatchBundle",
+  "verifyDetachedBytes",
+  "verifyDomainDigest",
+  "verifyLiveRelease",
+  "verifyPatchManifest"
+]
+```
+
+## 2. Canonical Integration Example (TypeScript / Bun)
+```ts
+import { OtaClient, defineProductUpdaterManifest } from '@astrake/updater';
+import rawManifest from './astrake.updater.json';
+
+export const UPDATER_MANIFEST = defineProductUpdaterManifest(rawManifest as any);
+
+export function createOtaClient(dataDir: string, currentVersion: string) {
+  return new OtaClient({
+    manifest: UPDATER_MANIFEST,
+    dataDir,
+    currentVersion,
+  });
+}
+```
+
+## 3. Canonical Integration Example (Rust `astrake-tauri-updater`)
+```rust
+use astrake_tauri_updater::{RecoveryPointConfig, SafeUpdateHooks, SafeUpdateOrchestrator};
+
+struct MyHooks;
+impl SafeUpdateHooks for MyHooks {
+    fn preflight_check(&self) -> Result<(), String> { Ok(()) }
+    fn backup_database(&self) -> Result<(), String> { Ok(()) }
+    fn stop_sidecars(&self) -> Result<(), String> { Ok(()) }
+}
+
+pub fn prepare(app_data_dir: &std::path::Path, cur: &str, next: &str) {
+    let cfg = RecoveryPointConfig::new(app_data_dir).with_max_points(3);
+    let orch = SafeUpdateOrchestrator::new(cfg);
+    let _rp = orch.prepare_safe_upgrade(&MyHooks, cur, next);
+}
+```
+
+## 4. Rust Public Exports (`crates/astrake-tauri-updater/src/lib.rs`)
+```rust
+pub mod orchestrator;
+pub mod recovery;
+pub mod tauri_bridge;
+
+pub use orchestrator::{SafeUpdateHooks, SafeUpdateOrchestrator};
+pub use recovery::{
+    sha256_hex, RecoveryPointConfig, RecoveryPointManager, RecoveryPointManifest,
+    SnapshotFileEntry, SnapshotTarget,
+};
+
+#[cfg(feature = "tauri-v2")]
+pub use tauri_bridge::bridge::{check_and_download_tauri_update, UpdateProgressEvent};
+```
+
+## 5. JSON Schemas
+### `product-updater.schema.json`
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "formatVersion": {
+      "default": 1,
+      "type": "number",
+      "const": 1
+    },
+    "productCode": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{1,31}$"
+    },
+    "displayName": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 120
+    },
+    "edgeBaseUrl": {
+      "type": "string",
+      "format": "uri"
+    },
+    "channels": {
+      "default": [
+        "stable",
+        "beta",
+        "hotfix"
+      ],
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "stable",
+          "beta",
+          "hotfix"
+        ]
+      }
+    },
+    "artifacts": {
+      "default": [
+        "tauri-desktop"
+      ],
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "tauri-desktop",
+          "delta-patch",
+          "firmware",
+          "server-installer",
+          "model-pack"
+        ]
+      }
+    },
+    "otaPublicKeyHex": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{64}$"
+    },
+    "tauriMinisignPubkey": {
+      "type": "string"
+    },
+    "patchExtension": {
+      "type": "string",
+      "pattern": "^\\.[a-z0-9-]+$"
+    },
+    "domainPrefix": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 96
+    }
+  },
+  "required": [
+    "formatVersion",
+    "productCode",
+    "displayName",
+    "channels",
+    "artifacts",
+    "otaPublicKeyHex"
+  ],
+  "additionalProperties": false
+}
+```
+### `channel-manifest.schema.json`
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "notes": {
+          "type": "string"
+        },
+        "pub_date": {
+          "type": "string",
+          "minLength": 1
+        },
+        "platforms": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "signature": {
+                "type": "string",
+                "minLength": 1
+              },
+              "url": {
+                "type": "string",
+                "format": "uri"
+              }
+            },
+            "required": [
+              "signature",
+              "url"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "version",
+        "pub_date",
+        "platforms"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "number",
+          "const": 1
+        },
+        "productCode": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{1,31}$"
+        },
+        "channel": {
+          "type": "string",
+          "enum": [
+            "stable",
+            "beta",
+            "hotfix"
+          ]
+        },
+        "publishedAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "latest": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "manifest": {
+                  "type": "object",
+                  "properties": {
+                    "patchId": {
+                      "type": "string",
+                      "minLength": 3,
+                      "maxLength": 128
+                    },
+                    "productCode": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9_-]{1,31}$"
+                    },
+                    "version": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "baseVersionMin": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "tier": {
+                      "type": "string",
+                      "enum": [
+                        "hot-patch",
+                        "component-delta",
+                        "model-pack",
+                        "firmware-bundle"
+                      ]
+                    },
+                    "channel": {
+                      "type": "string",
+                      "enum": [
+                        "stable",
+                        "beta",
+                        "hotfix"
+                      ]
+                    },
+                    "releasedAt": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "releaseNotes": {
+                      "default": "",
+                      "type": "string"
+                    },
+                    "files": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "relativePath": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "sha256": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          },
+                          "sizeBytes": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "relativePath",
+                          "sha256",
+                          "sizeBytes"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "bundleSha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "signatureEd25519": {
+                      "type": "string",
+                      "minLength": 64
+                    }
+                  },
+                  "required": [
+                    "patchId",
+                    "productCode",
+                    "version",
+                    "baseVersionMin",
+                    "tier",
+                    "channel",
+                    "releasedAt",
+                    "releaseNotes",
+                    "files",
+                    "bundleSha256",
+                    "signatureEd25519"
+                  ],
+                  "additionalProperties": false
+                },
+                "url": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "bundleSizeBytes": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "manifest",
+                "url",
+                "bundleSizeBytes"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "packs": {
+          "default": {},
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "manifest": {
+                "type": "object",
+                "properties": {
+                  "patchId": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 128
+                  },
+                  "productCode": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9_-]{1,31}$"
+                  },
+                  "version": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "baseVersionMin": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "tier": {
+                    "type": "string",
+                    "enum": [
+                      "hot-patch",
+                      "component-delta",
+                      "model-pack",
+                      "firmware-bundle"
+                    ]
+                  },
+                  "channel": {
+                    "type": "string",
+                    "enum": [
+                      "stable",
+                      "beta",
+                      "hotfix"
+                    ]
+                  },
+                  "releasedAt": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "releaseNotes": {
+                    "default": "",
+                    "type": "string"
+                  },
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "relativePath": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "sha256": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{64}$"
+                        },
+                        "sizeBytes": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "relativePath",
+                        "sha256",
+                        "sizeBytes"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "bundleSha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "signatureEd25519": {
+                    "type": "string",
+                    "minLength": 64
+                  }
+                },
+                "required": [
+                  "patchId",
+                  "productCode",
+                  "version",
+                  "baseVersionMin",
+                  "tier",
+                  "channel",
+                  "releasedAt",
+                  "releaseNotes",
+                  "files",
+                  "bundleSha256",
+                  "signatureEd25519"
+                ],
+                "additionalProperties": false
+              },
+              "url": {
+                "type": "string",
+                "format": "uri"
+              },
+              "bundleSizeBytes": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "manifest",
+              "url",
+              "bundleSizeBytes"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "productCode",
+        "channel",
+        "publishedAt",
+        "latest",
+        "packs"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
+### `patch-manifest.schema.json`
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "patchId": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 128
+    },
+    "productCode": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{1,31}$"
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "baseVersionMin": {
+      "type": "string",
+      "minLength": 1
+    },
+    "tier": {
+      "type": "string",
+      "enum": [
+        "hot-patch",
+        "component-delta",
+        "model-pack",
+        "firmware-bundle"
+      ]
+    },
+    "channel": {
+      "type": "string",
+      "enum": [
+        "stable",
+        "beta",
+        "hotfix"
+      ]
+    },
+    "releasedAt": {
+      "type": "string",
+      "minLength": 1
+    },
+    "releaseNotes": {
+      "default": "",
+      "type": "string"
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "relativePath": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "relativePath",
+          "sha256",
+          "sizeBytes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "bundleSha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "signatureEd25519": {
+      "type": "string",
+      "minLength": 64
+    }
+  },
+  "required": [
+    "patchId",
+    "productCode",
+    "version",
+    "baseVersionMin",
+    "tier",
+    "channel",
+    "releasedAt",
+    "releaseNotes",
+    "files",
+    "bundleSha256",
+    "signatureEd25519"
+  ],
+  "additionalProperties": false
+}
+```

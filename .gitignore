@@ -1,0 +1,10 @@
+node_modules/
+dist/
+target/
+*.tgz
+.env
+.env.local
+.turbo/
+tools/scratch/
+*.key.enc
+*.pem

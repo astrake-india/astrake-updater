@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "patchManifest": {
+    "publicKeyHex": "9671f1540bd9b58b552a195c98e39cd9edff48764e8eaba8182008b2b2563a78",
+    "canonicalPayload": "{\"baseVersionMin\":\"0.1.0\",\"bundleSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"channel\":\"stable\",\"files\":[{\"relativePath\":\"ui/index.html\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"sizeBytes\":128}],\"patchId\":\"sample-0.1.0-golden\",\"productCode\":\"sample\",\"releaseNotes\":\"Golden vector test\",\"releasedAt\":\"2026-12-18T00:00:00.000Z\",\"tier\":\"hot-patch\",\"version\":\"0.1.0\"}",
+    "signedManifest": {
+      "patchId": "sample-0.1.0-golden",
+      "productCode": "sample",
+      "version": "0.1.0",
+      "baseVersionMin": "0.1.0",
+      "tier": "hot-patch",
+      "channel": "stable",
+      "releasedAt": "2026-12-18T00:00:00.000Z",
+      "releaseNotes": "Golden vector test",
+      "files": [
+        {
+          "relativePath": "ui/index.html",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sizeBytes": 128
+        }
+      ],
+      "bundleSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "signatureEd25519": "BUIHL1//SuoDgDMQiPkIYh/Ep12LlItp0Lkfxl19jJA1f32atHYfbchYs/9sSDL5haOwSqG8Z/YgfyP7wrNVBw=="
+    }
+  }
+}

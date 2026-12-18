@@ -1,0 +1,1 @@
+Follow AGENTS.md and .agents/rules/*.md. Use Bun and Cargo. Never commit private keys or upload secrets. Run `bun run validate` after edits.

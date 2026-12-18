@@ -1,0 +1,52 @@
+# @astrake/updater & astrake-tauri-updater (v0.2.0)
+
+> Multi-product pure-static OTA & software update client SDK, ASTRAKE_PATCH_V1 delta/model packs with atomic directory swap, Tauri v2 Recovery Points (max 3), and AI agent development tooling.
+
+## Packages & Crates
+- npm: `@astrake/updater` (CLI: `astrake-updater`)
+- npm (dev MCP): `@astrake/updater-mcp` (binary: `astrake-updater-mcp`)
+- crates.io: `astrake-tauri-updater`
+
+## Verified TypeScript Exports (`36`)
+- `ARTIFACT_KINDS`
+- `ASTRAKE_PATCH_MAGIC`
+- `DEFAULT_EDGE_ORIGIN`
+- `DesktopChannelManifestSchema`
+- `DesktopPlatformArtifactSchema`
+- `FirmwareArtifactMetaSchema`
+- `FirmwareChannelManifestSchema`
+- `OtaClient`
+- `PATCH_TIERS`
+- `PatchCatalogEntrySchema`
+- `PatchChannelManifestSchema`
+- `PatchFileEntrySchema`
+- `PatchManifestSchema`
+- `ProductUpdaterManifestSchema`
+- `UPDATE_CHANNELS`
+- `buildCanonicalPatchSigningPayload`
+- `buildDefaultUpdaterManifest`
+- `canonicalSortValue`
+- `canonicalizeJson`
+- `createEd25519PublicKeyFromHex`
+- `defineProductUpdaterManifest`
+- `generateEd25519KeyPair`
+- `loadUpdaterManifestFile`
+- `packPatchBundle`
+- `runUpdaterDoctor`
+- `sanitizeBundleRelativePath`
+- `scaffoldUpdaterFiles`
+- `signDetachedBytes`
+- `signDomainDigest`
+- `signPatchManifest`
+- `swapDirAtomic`
+- `unpackAndVerifyPatchBundle`
+- `verifyDetachedBytes`
+- `verifyDomainDigest`
+- `verifyLiveRelease`
+- `verifyPatchManifest`
+
+## CLI Commands (`astrake-updater`)
+- `astrake-updater init --product <code> [--artifacts tauri-desktop,delta-patch] [--json]`
+- `astrake-updater pack-patch [--manifest ./astrake.updater.json] --src <dir> --version <ver> --out <bundle> --private-key-pem <pem> [--json]`
+- `astrake-updater verify [--manifest ./astrake.updater.json] --channel <ch> [--full-sha256] [--json]`
+- `astrake-updater doctor [--dir <path>] [--manifest <path>] [--json]`
