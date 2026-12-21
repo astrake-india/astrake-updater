@@ -1,6 +1,6 @@
 {
   "name": "@astrake/updater",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Multi-product pure-static OTA & software update client SDK, ASTRAKE_PATCH_V1 delta/model pack engine, atomic directory swap, and verification CLI.",
   "author": "Astrake India <office@astrake.com>",
   "license": "MIT",

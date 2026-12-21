@@ -33,7 +33,8 @@
       "enum": [
         "stable",
         "beta",
-        "hotfix"
+        "hotfix",
+        "dev"
       ]
     },
     "releasedAt": {

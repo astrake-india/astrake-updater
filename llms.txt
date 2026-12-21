@@ -1,4 +1,4 @@
-# @astrake/updater & astrake-tauri-updater (v0.2.0)
+# @astrake/updater & astrake-tauri-updater (v0.3.0)
 
 > Multi-product pure-static OTA & software update client SDK, ASTRAKE_PATCH_V1 delta/model packs with atomic directory swap, Tauri v2 Recovery Points (max 3), and AI agent development tooling.
 
@@ -7,7 +7,7 @@
 - npm (dev MCP): `@astrake/updater-mcp` (binary: `astrake-updater-mcp`)
 - crates.io: `astrake-tauri-updater`
 
-## Verified TypeScript Exports (`36`)
+## Verified TypeScript Exports (`43`)
 - `ARTIFACT_KINDS`
 - `ASTRAKE_PATCH_MAGIC`
 - `DEFAULT_EDGE_ORIGIN`
@@ -15,6 +15,9 @@
 - `DesktopPlatformArtifactSchema`
 - `FirmwareArtifactMetaSchema`
 - `FirmwareChannelManifestSchema`
+- `MOBILE_PLATFORM_KEYS`
+- `MobileChannelManifestSchema`
+- `MobilePlatformArtifactSchema`
 - `OtaClient`
 - `PATCH_TIERS`
 - `PatchCatalogEntrySchema`
@@ -22,11 +25,14 @@
 - `PatchFileEntrySchema`
 - `PatchManifestSchema`
 - `ProductUpdaterManifestSchema`
+- `ServerChannelManifestSchema`
+- `ServerPlatformArtifactSchema`
 - `UPDATE_CHANNELS`
 - `buildCanonicalPatchSigningPayload`
 - `buildDefaultUpdaterManifest`
 - `canonicalSortValue`
 - `canonicalizeJson`
+- `checkServerChannelUpdate`
 - `createEd25519PublicKeyFromHex`
 - `defineProductUpdaterManifest`
 - `generateEd25519KeyPair`
@@ -40,6 +46,7 @@
 - `signPatchManifest`
 - `swapDirAtomic`
 - `unpackAndVerifyPatchBundle`
+- `verifyChannelManifestSignature`
 - `verifyDetachedBytes`
 - `verifyDomainDigest`
 - `verifyLiveRelease`

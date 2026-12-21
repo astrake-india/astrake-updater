@@ -1,9 +1,16 @@
 import { describe, expect, test } from 'bun:test';
+import crypto from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  ARTIFACT_KINDS,
+  DEFAULT_EDGE_ORIGIN,
+  MobileChannelManifestSchema,
   OtaClient,
+  ServerChannelManifestSchema,
+  UPDATE_CHANNELS,
+  checkServerChannelUpdate,
   defineProductUpdaterManifest,
   generateEd25519KeyPair,
   packPatchBundle,
@@ -12,6 +19,7 @@ import {
   signDetachedBytes,
   swapDirAtomic,
   unpackAndVerifyPatchBundle,
+  verifyChannelManifestSignature,
   verifyLiveRelease,
 } from '../src/index';
 
@@ -243,5 +251,203 @@ describe('@astrake/updater', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test('v0.3.0: dev channel, mobile-apk, server/mobile schemas, verifyChannelManifestSignature, and checkServerChannelUpdate', async () => {
+    expect(DEFAULT_EDGE_ORIGIN).toBe('https://updates.example.com');
+    expect(UPDATE_CHANNELS).toContain('dev');
+    expect(ARTIFACT_KINDS).toContain('mobile-apk');
+
+    const kp = generateEd25519KeyPair();
+    const otherKp = generateEd25519KeyPair();
+    const manifest = defineProductUpdaterManifest({
+      productCode: 'sampleapp',
+      displayName: 'Sample Suite',
+      otaPublicKeyHex: kp.publicKeyHex,
+      channels: ['dev', 'beta', 'stable'],
+      artifacts: ['server-installer', 'mobile-apk'],
+    });
+    expect(manifest.channels).toEqual(['dev', 'beta', 'stable']);
+
+    // Default manifest channels remain backwards-compatible
+    const defaultManifest = defineProductUpdaterManifest({
+      productCode: 'legacyapp',
+      displayName: 'Legacy Suite',
+      otaPublicKeyHex: kp.publicKeyHex,
+    });
+    expect(defaultManifest.channels).toEqual(['stable', 'beta', 'hotfix']);
+
+    const serverBytes = Buffer.from('fake-server-tar-gz-archive-payload', 'utf8');
+    const serverSha = crypto.createHash('sha256').update(serverBytes).digest('hex');
+    const serverManifestObj = {
+      productCode: 'sampleapp',
+      channel: 'dev' as const,
+      version: '0.5.0-dev.1',
+      pubDate: '2026-12-22T00:00:00Z',
+      notes: 'Server build',
+      platforms: {
+        'linux-x64': {
+          filename: 'sampleapp-linux-x64.tar.gz',
+          url: 'https://updates.example.com/products/sampleapp/releases/server/0.5.0-dev.1/sampleapp-linux-x64.tar.gz',
+          sha256: serverSha,
+          size: serverBytes.length,
+          minRuntimeVersion: '1.4.0',
+        },
+      },
+    };
+    const serverJson = JSON.stringify(serverManifestObj);
+    const serverSig = signDetachedBytes(Buffer.from(serverJson, 'utf8'), kp.privateKey);
+
+    const apkBytes = Buffer.from('fake-android-apk-binary', 'utf8');
+    const apkSha = crypto.createHash('sha256').update(apkBytes).digest('hex');
+    const mobileManifestObj = {
+      productCode: 'sampleapp',
+      channel: 'dev' as const,
+      version: '0.5.0-dev.1',
+      versionCode: 50001,
+      pubDate: '2026-12-22T00:00:00Z',
+      notes: 'Android APK',
+      platforms: {
+        'android-apk': {
+          filename: 'sampleapp-0.5.0.apk',
+          url: 'https://updates.example.com/products/sampleapp/releases/mobile/0.5.0-dev.1/sampleapp-0.5.0.apk',
+          sha256: apkSha,
+          size: apkBytes.length,
+          minOsVersion: '11',
+        },
+      },
+    };
+    const mobileJson = JSON.stringify(mobileManifestObj);
+    const mobileSig = signDetachedBytes(Buffer.from(mobileJson, 'utf8'), kp.privateKey);
+
+    // Schema checks: single-platform Android-only mobile manifest is valid; unknown platform rejected
+    expect(MobileChannelManifestSchema.safeParse(mobileManifestObj).success).toBe(true);
+    expect(
+      MobileChannelManifestSchema.safeParse({
+        ...mobileManifestObj,
+        platforms: { 'windows-exe': mobileManifestObj.platforms['android-apk'] },
+      }).success,
+    ).toBe(false);
+
+    // verifyChannelManifestSignature: valid, wrong key, wrong product, wrong channel
+    const sigOk = verifyChannelManifestSignature({
+      rawJson: serverJson,
+      signatureBase64: serverSig,
+      publicKeyHex: kp.publicKeyHex,
+      schema: ServerChannelManifestSchema,
+      expectedProductCode: 'sampleapp',
+      expectedChannel: 'dev',
+    });
+    expect(sigOk.ok).toBe(true);
+
+    const sigBadKey = verifyChannelManifestSignature({
+      rawJson: serverJson,
+      signatureBase64: serverSig,
+      publicKeyHex: otherKp.publicKeyHex,
+      schema: ServerChannelManifestSchema,
+    });
+    expect(sigBadKey.ok).toBe(false);
+
+    const sigBadChannel = verifyChannelManifestSignature({
+      rawJson: serverJson,
+      signatureBase64: serverSig,
+      publicKeyHex: kp.publicKeyHex,
+      schema: ServerChannelManifestSchema,
+      expectedChannel: 'stable',
+    });
+    expect(sigBadChannel.ok).toBe(false);
+
+    // checkServerChannelUpdate: online with full SHA-256 verification
+    const mockFetch = async (url: string) => {
+      if (url.endsWith('/channels/dev/server.json')) return new Response(serverJson, { status: 200 });
+      if (url.endsWith('/channels/dev/server.json.sig')) return new Response(serverSig, { status: 200 });
+      if (url.endsWith('/channels/dev/mobile.json')) return new Response(mobileJson, { status: 200 });
+      if (url.endsWith('/channels/dev/mobile.json.sig')) return new Response(mobileSig, { status: 200 });
+      if (url.endsWith('.tar.gz')) {
+        return new Response(new Uint8Array(serverBytes), {
+          status: 200,
+          headers: {
+            'content-length': String(serverBytes.length),
+            'accept-ranges': 'bytes',
+            'cache-control': 'public, max-age=31536000, immutable',
+          },
+        });
+      }
+      if (url.endsWith('.apk')) {
+        return new Response(new Uint8Array(apkBytes), {
+          status: 200,
+          headers: {
+            'content-length': String(apkBytes.length),
+            'accept-ranges': 'bytes',
+            'cache-control': 'public, max-age=31536000, immutable',
+          },
+        });
+      }
+      return new Response('Not found', { status: 404 });
+    };
+
+    const onlineCheck = await checkServerChannelUpdate({
+      manifest,
+      channel: 'dev',
+      platform: 'linux-x64',
+      currentVersion: '0.4.0',
+      verifyArchiveSha256: true,
+      fetchFn: mockFetch,
+    });
+    expect(onlineCheck.ok).toBe(true);
+    expect(onlineCheck.updateAvailable).toBe(true);
+    expect(onlineCheck.archiveVerified).toBe(true);
+    expect(onlineCheck.manifest?.version).toBe('0.5.0-dev.1');
+
+    // Already on same version -> updateAvailable: false
+    const sameVersion = await checkServerChannelUpdate({
+      manifest,
+      channel: 'dev',
+      platform: 'linux-x64',
+      currentVersion: '0.5.0-dev.1',
+      fetchFn: mockFetch,
+    });
+    expect(sameVersion.ok).toBe(true);
+    expect(sameVersion.updateAvailable).toBe(false);
+
+    // Offline verification: valid archive passes, tampered archive fails
+    const offlineOk = await checkServerChannelUpdate({
+      manifest,
+      channel: 'dev',
+      platform: 'linux-x64',
+      offline: {
+        manifestJson: serverJson,
+        signatureBase64: serverSig,
+        archiveBytes: new Uint8Array(serverBytes),
+      },
+    });
+    expect(offlineOk.ok).toBe(true);
+    expect(offlineOk.archiveVerified).toBe(true);
+
+    const offlineTampered = await checkServerChannelUpdate({
+      manifest,
+      channel: 'dev',
+      platform: 'linux-x64',
+      offline: {
+        manifestJson: serverJson,
+        signatureBase64: serverSig,
+        archiveBytes: Buffer.from('tampered-server-tar-gz-archive-pay', 'utf8'),
+      },
+    });
+    expect(offlineTampered.ok).toBe(false);
+    expect(offlineTampered.archiveVerified).toBe(false);
+
+    // verifyLiveRelease covers server-installer + mobile-apk on dev channel with full SHA-256
+    const liveReport = await verifyLiveRelease({
+      manifest,
+      channel: 'dev',
+      fullSha256: true,
+      fetchFn: mockFetch,
+    });
+    expect(liveReport.ok).toBe(true);
+    expect(liveReport.checks.some((c) => c.name === 'dev/server.json' && c.ok)).toBe(true);
+    expect(liveReport.checks.some((c) => c.name === 'dev/mobile.json' && c.ok)).toBe(true);
+    expect(liveReport.checks.some((c) => c.name === 'server/linux-x64' && c.ok)).toBe(true);
+    expect(liveReport.checks.some((c) => c.name === 'mobile/android-apk' && c.ok)).toBe(true);
   });
 });

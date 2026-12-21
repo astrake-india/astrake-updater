@@ -3,7 +3,9 @@ import { join, resolve } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
+  ARTIFACT_KINDS,
   ProductUpdaterManifestSchema,
+  UPDATE_CHANNELS,
   defineProductUpdaterManifest,
   runUpdaterDoctor,
   scaffoldUpdaterFiles,
@@ -13,7 +15,7 @@ import {
 } from '@astrake/updater';
 import { z } from 'zod';
 
-export const UPDATER_MCP_VERSION = '0.2.0';
+export const UPDATER_MCP_VERSION = '0.3.0';
 
 export function assertSafeDevPath(rawPath: string): string {
   const norm = rawPath.replace(/\\/g, '/').toLowerCase();
@@ -89,11 +91,7 @@ export function createUpdaterMcpServer(): McpServer {
       targetDir: z.string(),
       productCode: z.string(),
       displayName: z.string().optional(),
-      artifacts: z
-        .array(
-          z.enum(['tauri-desktop', 'delta-patch', 'firmware', 'server-installer', 'model-pack']),
-        )
-        .optional(),
+      artifacts: z.array(z.enum(ARTIFACT_KINDS)).optional(),
     },
     async ({ targetDir, productCode, displayName, artifacts }) => {
       const safeDir = assertSafeDevPath(targetDir);
@@ -128,7 +126,7 @@ export function createUpdaterMcpServer(): McpServer {
     'Read-only inspection and Ed25519 signature verification of a live static release channel.',
     {
       manifestJson: z.string(),
-      channel: z.enum(['stable', 'beta', 'hotfix']).default('stable'),
+      channel: z.enum(UPDATE_CHANNELS).default('stable'),
       fullSha256: z.boolean().default(false),
     },
     async ({ manifestJson, channel, fullSha256 }) => {

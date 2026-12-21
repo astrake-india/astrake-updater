@@ -1,6 +1,6 @@
 {
   "name": "astrake-updater-workspace",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Multi-product pure-static OTA client SDK, Tauri v2 recovery-point Rust crate, and local dev MCP tools.",
   "author": "Astrake India <office@astrake.com>",

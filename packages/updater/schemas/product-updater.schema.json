@@ -33,7 +33,8 @@
         "enum": [
           "stable",
           "beta",
-          "hotfix"
+          "hotfix",
+          "dev"
         ]
       }
     },
@@ -50,7 +51,8 @@
           "delta-patch",
           "firmware",
           "server-installer",
-          "model-pack"
+          "model-pack",
+          "mobile-apk"
         ]
       }
     },

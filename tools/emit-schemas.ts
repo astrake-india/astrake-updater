@@ -3,9 +3,12 @@ import { join, resolve } from 'node:path';
 import { z } from 'zod';
 import {
   DesktopChannelManifestSchema,
+  FirmwareChannelManifestSchema,
+  MobileChannelManifestSchema,
   PatchChannelManifestSchema,
   PatchManifestSchema,
   ProductUpdaterManifestSchema,
+  ServerChannelManifestSchema,
 } from '../packages/updater/src/manifest';
 
 const ROOT = resolve(import.meta.dir, '..');
@@ -26,6 +29,9 @@ function main(): void {
         oneOf: [
           z.toJSONSchema(DesktopChannelManifestSchema),
           z.toJSONSchema(PatchChannelManifestSchema),
+          z.toJSONSchema(FirmwareChannelManifestSchema),
+          z.toJSONSchema(ServerChannelManifestSchema),
+          z.toJSONSchema(MobileChannelManifestSchema),
         ],
       },
       null,

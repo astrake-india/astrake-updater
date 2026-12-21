@@ -1,4 +1,4 @@
-# @astrake/updater — Complete Verified Contract (v0.2.0)
+# @astrake/updater — Complete Verified Contract (v0.3.0)
 
 ## 1. Exported TypeScript Symbols (`@astrake/updater`)
 ```json
@@ -10,6 +10,9 @@
   "DesktopPlatformArtifactSchema",
   "FirmwareArtifactMetaSchema",
   "FirmwareChannelManifestSchema",
+  "MOBILE_PLATFORM_KEYS",
+  "MobileChannelManifestSchema",
+  "MobilePlatformArtifactSchema",
   "OtaClient",
   "PATCH_TIERS",
   "PatchCatalogEntrySchema",
@@ -17,11 +20,14 @@
   "PatchFileEntrySchema",
   "PatchManifestSchema",
   "ProductUpdaterManifestSchema",
+  "ServerChannelManifestSchema",
+  "ServerPlatformArtifactSchema",
   "UPDATE_CHANNELS",
   "buildCanonicalPatchSigningPayload",
   "buildDefaultUpdaterManifest",
   "canonicalSortValue",
   "canonicalizeJson",
+  "checkServerChannelUpdate",
   "createEd25519PublicKeyFromHex",
   "defineProductUpdaterManifest",
   "generateEd25519KeyPair",
@@ -35,6 +41,7 @@
   "signPatchManifest",
   "swapDirAtomic",
   "unpackAndVerifyPatchBundle",
+  "verifyChannelManifestSignature",
   "verifyDetachedBytes",
   "verifyDomainDigest",
   "verifyLiveRelease",
@@ -130,7 +137,8 @@ pub use tauri_bridge::bridge::{check_and_download_tauri_update, UpdateProgressEv
         "enum": [
           "stable",
           "beta",
-          "hotfix"
+          "hotfix",
+          "dev"
         ]
       }
     },
@@ -147,7 +155,8 @@ pub use tauri_bridge::bridge::{check_and_download_tauri_update, UpdateProgressEv
           "delta-patch",
           "firmware",
           "server-installer",
-          "model-pack"
+          "model-pack",
+          "mobile-apk"
         ]
       }
     },
@@ -248,7 +257,8 @@ pub use tauri_bridge::bridge::{check_and_download_tauri_update, UpdateProgressEv
           "enum": [
             "stable",
             "beta",
-            "hotfix"
+            "hotfix",
+            "dev"
           ]
         },
         "publishedAt": {
@@ -294,7 +304,8 @@ pub use tauri_bridge::bridge::{check_and_download_tauri_update, UpdateProgressEv
                       "enum": [
                         "stable",
                         "beta",
-                        "hotfix"
+                        "hotfix",
+                        "dev"
                       ]
                     },
                     "releasedAt": {
@@ -421,7 +432,8 @@ pub use tauri_bridge::bridge::{check_and_download_tauri_update, UpdateProgressEv
                     "enum": [
                       "stable",
                       "beta",
-                      "hotfix"
+                      "hotfix",
+                      "dev"
                     ]
                   },
                   "releasedAt": {
@@ -511,6 +523,301 @@ pub use tauri_bridge::bridge::{check_and_download_tauri_update, UpdateProgressEv
         "packs"
       ],
       "additionalProperties": false
+    },
+    {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "number",
+          "const": 1
+        },
+        "productCode": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{1,31}$"
+        },
+        "channel": {
+          "type": "string",
+          "enum": [
+            "stable",
+            "beta",
+            "hotfix",
+            "dev"
+          ]
+        },
+        "publishedAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "models": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minAppVersion": {
+                "type": "string"
+              },
+              "releaseNotes": {
+                "type": "string"
+              },
+              "ota": {
+                "type": "object",
+                "properties": {
+                  "filename": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "url": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "size": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "ed25519Sig": {
+                    "type": "string",
+                    "minLength": 64
+                  }
+                },
+                "required": [
+                  "filename",
+                  "url",
+                  "sha256",
+                  "size",
+                  "ed25519Sig"
+                ],
+                "additionalProperties": false
+              },
+              "usbFull": {
+                "type": "object",
+                "properties": {
+                  "filename": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "url": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "size": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "ed25519Sig": {
+                    "type": "string",
+                    "minLength": 64
+                  }
+                },
+                "required": [
+                  "filename",
+                  "url",
+                  "sha256",
+                  "size",
+                  "ed25519Sig"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "version",
+              "ota"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "productCode",
+        "channel",
+        "publishedAt",
+        "models"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "productCode": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{1,31}$"
+        },
+        "channel": {
+          "type": "string",
+          "enum": [
+            "stable",
+            "beta",
+            "hotfix",
+            "dev"
+          ]
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pubDate": {
+          "type": "string",
+          "minLength": 1
+        },
+        "notes": {
+          "default": "",
+          "type": "string"
+        },
+        "platforms": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "filename": {
+                "type": "string",
+                "minLength": 1
+              },
+              "url": {
+                "type": "string",
+                "format": "uri"
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "size": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "minRuntimeVersion": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "filename",
+              "url",
+              "sha256",
+              "size"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "productCode",
+        "channel",
+        "version",
+        "pubDate",
+        "notes",
+        "platforms"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "productCode": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{1,31}$"
+        },
+        "channel": {
+          "type": "string",
+          "enum": [
+            "stable",
+            "beta",
+            "hotfix",
+            "dev"
+          ]
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "versionCode": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "pubDate": {
+          "type": "string",
+          "minLength": 1
+        },
+        "notes": {
+          "default": "",
+          "type": "string"
+        },
+        "platforms": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "enum": [
+              "android-apk",
+              "ios-ipa"
+            ]
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "filename": {
+                "type": "string",
+                "minLength": 1
+              },
+              "url": {
+                "type": "string",
+                "format": "uri"
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "size": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "minOsVersion": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "filename",
+              "url",
+              "sha256",
+              "size"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "productCode",
+        "channel",
+        "version",
+        "versionCode",
+        "pubDate",
+        "notes",
+        "platforms"
+      ],
+      "additionalProperties": false
     }
   ]
 }
@@ -552,7 +859,8 @@ pub use tauri_bridge::bridge::{check_and_download_tauri_update, UpdateProgressEv
       "enum": [
         "stable",
         "beta",
-        "hotfix"
+        "hotfix",
+        "dev"
       ]
     },
     "releasedAt": {

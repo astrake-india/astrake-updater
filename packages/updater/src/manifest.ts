@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const UPDATE_CHANNELS = ['stable', 'beta', 'hotfix'] as const;
+export const UPDATE_CHANNELS = ['stable', 'beta', 'hotfix', 'dev'] as const;
 export type UpdateChannel = (typeof UPDATE_CHANNELS)[number];
 
 export const ARTIFACT_KINDS = [
@@ -9,6 +9,7 @@ export const ARTIFACT_KINDS = [
   'firmware',
   'server-installer',
   'model-pack',
+  'mobile-apk',
 ] as const;
 export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
 
@@ -147,3 +148,45 @@ export const FirmwareChannelManifestSchema = z.object({
   ),
 });
 export type FirmwareChannelManifest = z.infer<typeof FirmwareChannelManifestSchema>;
+
+export const ServerPlatformArtifactSchema = z.object({
+  filename: z.string().min(1),
+  url: z.string().url(),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  size: z.number().int().positive(),
+  minRuntimeVersion: z.string().optional(),
+});
+export type ServerPlatformArtifact = z.infer<typeof ServerPlatformArtifactSchema>;
+
+export const ServerChannelManifestSchema = z.object({
+  productCode: z.string().regex(/^[a-z0-9][a-z0-9_-]{1,31}$/),
+  channel: z.enum(UPDATE_CHANNELS),
+  version: z.string().min(1),
+  pubDate: z.string().min(1),
+  notes: z.string().default(''),
+  platforms: z.record(z.string(), ServerPlatformArtifactSchema),
+});
+export type ServerChannelManifest = z.infer<typeof ServerChannelManifestSchema>;
+
+export const MOBILE_PLATFORM_KEYS = ['android-apk', 'ios-ipa'] as const;
+export type MobilePlatformKey = (typeof MOBILE_PLATFORM_KEYS)[number];
+
+export const MobilePlatformArtifactSchema = z.object({
+  filename: z.string().min(1),
+  url: z.string().url(),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  size: z.number().int().positive(),
+  minOsVersion: z.string().optional(),
+});
+export type MobilePlatformArtifact = z.infer<typeof MobilePlatformArtifactSchema>;
+
+export const MobileChannelManifestSchema = z.object({
+  productCode: z.string().regex(/^[a-z0-9][a-z0-9_-]{1,31}$/),
+  channel: z.enum(UPDATE_CHANNELS),
+  version: z.string().min(1),
+  versionCode: z.number().int().positive(),
+  pubDate: z.string().min(1),
+  notes: z.string().default(''),
+  platforms: z.partialRecord(z.enum(MOBILE_PLATFORM_KEYS), MobilePlatformArtifactSchema),
+});
+export type MobileChannelManifest = z.infer<typeof MobileChannelManifestSchema>;

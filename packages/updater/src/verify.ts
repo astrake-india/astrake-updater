@@ -1,12 +1,230 @@
 import crypto from 'node:crypto';
+import type { z } from 'zod';
 import { verifyDetachedBytes, verifyDomainDigest } from './crypto';
 import {
   DesktopChannelManifestSchema,
   FirmwareChannelManifestSchema,
+  MobileChannelManifestSchema,
   PatchChannelManifestSchema,
+  ServerChannelManifestSchema,
   type ProductUpdaterManifest,
+  type ServerChannelManifest,
+  type ServerPlatformArtifact,
   type UpdateChannel,
 } from './manifest';
+
+export function verifyChannelManifestSignature<T>(params: {
+  rawJson: Uint8Array | string;
+  signatureBase64: string;
+  publicKeyHex: string;
+  schema: z.ZodType<T>;
+  expectedProductCode?: string;
+  expectedChannel?: UpdateChannel;
+}): { ok: true; manifest: T } | { ok: false; error: string } {
+  const bytes =
+    typeof params.rawJson === 'string'
+      ? new Uint8Array(Buffer.from(params.rawJson, 'utf8'))
+      : params.rawJson;
+
+  if (!verifyDetachedBytes(bytes, params.signatureBase64.trim(), params.publicKeyHex)) {
+    return {
+      ok: false,
+      error: 'OTA_SIGNATURE_INVALID: Detached Ed25519 manifest signature verification failed',
+    };
+  }
+
+  let parsedRaw: unknown;
+  try {
+    parsedRaw = JSON.parse(Buffer.from(bytes).toString('utf8'));
+  } catch (err) {
+    return {
+      ok: false,
+      error: `Invalid channel manifest JSON: ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+
+  const parsed = params.schema.safeParse(parsedRaw);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: `Invalid channel manifest schema: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`,
+    };
+  }
+
+  const obj = parsed.data as Record<string, unknown>;
+  if (
+    params.expectedProductCode &&
+    typeof obj.productCode === 'string' &&
+    obj.productCode !== params.expectedProductCode
+  ) {
+    return {
+      ok: false,
+      error: `Channel manifest productCode "${obj.productCode}" does not match "${params.expectedProductCode}"`,
+    };
+  }
+  if (
+    params.expectedChannel &&
+    typeof obj.channel === 'string' &&
+    obj.channel !== params.expectedChannel
+  ) {
+    return {
+      ok: false,
+      error: `Channel manifest channel "${obj.channel}" does not match "${params.expectedChannel}"`,
+    };
+  }
+
+  return { ok: true, manifest: parsed.data };
+}
+
+export interface CheckServerChannelUpdateParams {
+  manifest: Pick<ProductUpdaterManifest, 'productCode' | 'edgeBaseUrl' | 'otaPublicKeyHex'>;
+  channel: UpdateChannel;
+  platform: string;
+  currentVersion?: string;
+  verifyArchiveSha256?: boolean;
+  fetchFn?: (url: string, init?: RequestInit) => Promise<Response>;
+  offline?: {
+    manifestJson: Uint8Array | string;
+    signatureBase64: string;
+    archiveBytes?: Uint8Array;
+  };
+}
+
+export interface ServerChannelUpdateCheckResult {
+  ok: boolean;
+  updateAvailable: boolean;
+  manifest?: ServerChannelManifest;
+  artifact?: ServerPlatformArtifact;
+  archiveVerified?: boolean;
+  archiveBytes?: Uint8Array;
+  error?: string;
+}
+
+export async function checkServerChannelUpdate(
+  params: CheckServerChannelUpdateParams,
+): Promise<ServerChannelUpdateCheckResult> {
+  const fetchFn = params.fetchFn ?? ((url, init) => fetch(url, init));
+  const base = params.manifest.edgeBaseUrl.replace(/\/+$/, '');
+
+  let rawJson: Uint8Array | string;
+  let signatureBase64: string;
+
+  if (params.offline) {
+    rawJson = params.offline.manifestJson;
+    signatureBase64 = params.offline.signatureBase64;
+  } else {
+    const manifestUrl = `${base}/channels/${params.channel}/server.json`;
+    const sigUrl = `${manifestUrl}.sig`;
+    const [res, sigRes] = await Promise.all([
+      fetchFn(manifestUrl, { method: 'GET' }),
+      fetchFn(sigUrl, { method: 'GET' }),
+    ]);
+    if (!res.ok) {
+      return {
+        ok: false,
+        updateAvailable: false,
+        error: `Failed fetching ${manifestUrl} (HTTP ${res.status})`,
+      };
+    }
+    if (!sigRes.ok) {
+      return {
+        ok: false,
+        updateAvailable: false,
+        error: `Failed fetching detached signature ${sigUrl} (HTTP ${sigRes.status})`,
+      };
+    }
+    rawJson = new Uint8Array(await res.arrayBuffer());
+    signatureBase64 = (await sigRes.text()).trim();
+  }
+
+  const verified = verifyChannelManifestSignature({
+    rawJson,
+    signatureBase64,
+    publicKeyHex: params.manifest.otaPublicKeyHex,
+    schema: ServerChannelManifestSchema,
+    expectedProductCode: params.manifest.productCode,
+    expectedChannel: params.channel,
+  });
+  if (!verified.ok) {
+    return {
+      ok: false,
+      updateAvailable: false,
+      error: verified.error,
+    };
+  }
+
+  const serverManifest = verified.manifest;
+  const artifact = serverManifest.platforms[params.platform];
+  if (!artifact) {
+    return {
+      ok: false,
+      updateAvailable: false,
+      manifest: serverManifest,
+      error: `Platform "${params.platform}" not found in ${params.channel}/server.json`,
+    };
+  }
+
+  const updateAvailable = !params.currentVersion || serverManifest.version !== params.currentVersion;
+
+  const verifyBytes = (bytes: Uint8Array): ServerChannelUpdateCheckResult => {
+    const actualSha = crypto.createHash('sha256').update(bytes).digest('hex');
+    if (bytes.length !== artifact.size) {
+      return {
+        ok: false,
+        updateAvailable: false,
+        manifest: serverManifest,
+        artifact,
+        archiveVerified: false,
+        error: `Server archive size mismatch (${bytes.length} !== ${artifact.size})`,
+      };
+    }
+    if (actualSha !== artifact.sha256.toLowerCase()) {
+      return {
+        ok: false,
+        updateAvailable: false,
+        manifest: serverManifest,
+        artifact,
+        archiveVerified: false,
+        error: `Server archive SHA-256 mismatch (${actualSha} !== ${artifact.sha256.toLowerCase()})`,
+      };
+    }
+    return {
+      ok: true,
+      updateAvailable,
+      manifest: serverManifest,
+      artifact,
+      archiveVerified: true,
+      archiveBytes: bytes,
+    };
+  };
+
+  if (params.offline?.archiveBytes) {
+    return verifyBytes(params.offline.archiveBytes);
+  }
+
+  if (params.verifyArchiveSha256 && !params.offline) {
+    const dlRes = await fetchFn(artifact.url, { method: 'GET' });
+    if (!dlRes.ok) {
+      return {
+        ok: false,
+        updateAvailable: false,
+        manifest: serverManifest,
+        artifact,
+        archiveVerified: false,
+        error: `Failed downloading server artifact ${artifact.url} (HTTP ${dlRes.status})`,
+      };
+    }
+    const bytes = new Uint8Array(await dlRes.arrayBuffer());
+    return verifyBytes(bytes);
+  }
+
+  return {
+    ok: true,
+    updateAvailable,
+    manifest: serverManifest,
+    artifact,
+  };
+}
 
 export async function verifyLiveRelease(params: {
   manifest: ProductUpdaterManifest;
@@ -136,6 +354,78 @@ export async function verifyLiveRelease(params: {
       });
     } else {
       checks.push({ name: `${params.channel}/firmware.json`, ok: false, detail: `HTTP ${res.status}/${sigRes.status}` });
+    }
+  }
+
+  if (params.manifest.artifacts.includes('server-installer')) {
+    const url = `${base}/channels/${params.channel}/server.json`;
+    const res = await fetchFn(url, { method: 'GET' });
+    const sigRes = await fetchFn(`${url}.sig`, { method: 'GET' });
+    if (res.ok && sigRes.ok) {
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      const sig = (await sigRes.text()).trim();
+      const verified = verifyChannelManifestSignature({
+        rawJson: bytes,
+        signatureBase64: sig,
+        publicKeyHex: params.manifest.otaPublicKeyHex,
+        schema: ServerChannelManifestSchema,
+        expectedProductCode: params.manifest.productCode,
+        expectedChannel: params.channel,
+      });
+      checks.push({
+        name: `${params.channel}/server.json`,
+        ok: verified.ok,
+        detail: verified.ok ? `v${verified.manifest.version}` : verified.error,
+      });
+      if (verified.ok) {
+        for (const [plat, art] of Object.entries(verified.manifest.platforms)) {
+          await verifyArtifact(`server/${plat}`, art.url, art.sha256, art.size);
+        }
+      }
+    } else {
+      checks.push({
+        name: `${params.channel}/server.json`,
+        ok: false,
+        detail: `HTTP ${res.status}/${sigRes.status}`,
+      });
+    }
+  }
+
+  if (params.manifest.artifacts.includes('mobile-apk')) {
+    const url = `${base}/channels/${params.channel}/mobile.json`;
+    const res = await fetchFn(url, { method: 'GET' });
+    const sigRes = await fetchFn(`${url}.sig`, { method: 'GET' });
+    if (res.ok && sigRes.ok) {
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      const sig = (await sigRes.text()).trim();
+      const verified = verifyChannelManifestSignature({
+        rawJson: bytes,
+        signatureBase64: sig,
+        publicKeyHex: params.manifest.otaPublicKeyHex,
+        schema: MobileChannelManifestSchema,
+        expectedProductCode: params.manifest.productCode,
+        expectedChannel: params.channel,
+      });
+      checks.push({
+        name: `${params.channel}/mobile.json`,
+        ok: verified.ok,
+        detail: verified.ok
+          ? `v${verified.manifest.version} (code ${verified.manifest.versionCode})`
+          : verified.error,
+      });
+      if (verified.ok) {
+        for (const [plat, art] of Object.entries(verified.manifest.platforms)) {
+          if (art) {
+            await verifyArtifact(`mobile/${plat}`, art.url, art.sha256, art.size);
+          }
+        }
+      }
+    } else {
+      checks.push({
+        name: `${params.channel}/mobile.json`,
+        ok: false,
+        detail: `HTTP ${res.status}/${sigRes.status}`,
+      });
     }
   }
 
