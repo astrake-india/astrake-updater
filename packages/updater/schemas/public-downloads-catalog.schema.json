@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "type": "number",
+      "const": 1
+    },
+    "publicSlug": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{1,31}$"
+    },
+    "displayName": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 120
+    },
+    "generatedAt": {
+      "type": "string",
+      "minLength": 1
+    },
+    "latestVersion": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "releases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "releasedAt": {
+            "type": "string",
+            "minLength": 1
+          },
+          "releaseNotes": {
+            "default": "",
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "latest",
+              "archived"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "installer",
+                    "mobile-app",
+                    "guidebook",
+                    "quick-card",
+                    "datasheet",
+                    "firmware",
+                    "sbom",
+                    "other"
+                  ]
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "description": {
+                  "default": "",
+                  "type": "string",
+                  "maxLength": 1000
+                },
+                "platform": {
+                  "default": "universal",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "filename": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                },
+                "url": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "sizeBytes": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "mimeType": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160
+                },
+                "sigUrl": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "viewUrl": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "isDefault": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "category",
+                "title",
+                "description",
+                "platform",
+                "filename",
+                "url",
+                "sha256",
+                "sizeBytes",
+                "mimeType"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "version",
+          "releasedAt",
+          "releaseNotes",
+          "status",
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "publicSlug",
+    "displayName",
+    "generatedAt",
+    "latestVersion",
+    "releases"
+  ],
+  "additionalProperties": false
+}

@@ -15,7 +15,7 @@ import {
 } from '@astrake/updater';
 import { z } from 'zod';
 
-export const UPDATER_MCP_VERSION = '0.3.0';
+export const UPDATER_MCP_VERSION = '0.4.0';
 
 export function assertSafeDevPath(rawPath: string): string {
   const norm = rawPath.replace(/\\/g, '/').toLowerCase();

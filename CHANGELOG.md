@@ -2,6 +2,12 @@
 
 All notable changes to `astrake-updater` are documented in this file.
 
+## [0.4.0] - 2026-12-26
+
+- Add `'public-doc'` and `'public-installer'` to `ARTIFACT_KINDS`.
+- Export `PUBLIC_DOWNLOAD_CATEGORIES`, `PUBLIC_DOWNLOAD_VISIBILITIES`, `PublicDownloadItemSchema`, `PublicDownloadReleaseSchema`, and `PublicDownloadsCatalogSchema` (and corresponding TypeScript types).
+- Export `verifyPublicDownloadsCatalog()` supporting detached Ed25519 signature verification (base64 or hex) for signed `downloads.json` catalogs.
+
 ## [0.3.0] - 2026-12-22
 
 - Add `'dev'` channel to `UPDATE_CHANNELS` (`['stable', 'beta', 'hotfix', 'dev']`, keeping manifest default `['stable', 'beta', 'hotfix']` for backwards compatibility).

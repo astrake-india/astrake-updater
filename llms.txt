@@ -1,4 +1,4 @@
-# @astrake/updater & astrake-tauri-updater (v0.3.0)
+# @astrake/updater & astrake-tauri-updater (v0.4.0)
 
 > Multi-product pure-static OTA & software update client SDK, ASTRAKE_PATCH_V1 delta/model packs with atomic directory swap, Tauri v2 Recovery Points (max 3), and AI agent development tooling.
 
@@ -7,7 +7,7 @@
 - npm (dev MCP): `@astrake/updater-mcp` (binary: `astrake-updater-mcp`)
 - crates.io: `astrake-tauri-updater`
 
-## Verified TypeScript Exports (`43`)
+## Verified TypeScript Exports (`49`)
 - `ARTIFACT_KINDS`
 - `ASTRAKE_PATCH_MAGIC`
 - `DEFAULT_EDGE_ORIGIN`
@@ -20,11 +20,16 @@
 - `MobilePlatformArtifactSchema`
 - `OtaClient`
 - `PATCH_TIERS`
+- `PUBLIC_DOWNLOAD_CATEGORIES`
+- `PUBLIC_DOWNLOAD_VISIBILITIES`
 - `PatchCatalogEntrySchema`
 - `PatchChannelManifestSchema`
 - `PatchFileEntrySchema`
 - `PatchManifestSchema`
 - `ProductUpdaterManifestSchema`
+- `PublicDownloadItemSchema`
+- `PublicDownloadReleaseSchema`
+- `PublicDownloadsCatalogSchema`
 - `ServerChannelManifestSchema`
 - `ServerPlatformArtifactSchema`
 - `UPDATE_CHANNELS`
@@ -51,6 +56,7 @@
 - `verifyDomainDigest`
 - `verifyLiveRelease`
 - `verifyPatchManifest`
+- `verifyPublicDownloadsCatalog`
 
 ## CLI Commands (`astrake-updater`)
 - `astrake-updater init --product <code> [--artifacts tauri-desktop,delta-patch] [--json]`

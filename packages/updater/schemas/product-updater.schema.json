@@ -52,7 +52,9 @@
           "firmware",
           "server-installer",
           "model-pack",
-          "mobile-apk"
+          "mobile-apk",
+          "public-doc",
+          "public-installer"
         ]
       }
     },

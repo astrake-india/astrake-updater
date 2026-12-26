@@ -10,6 +10,8 @@ export const ARTIFACT_KINDS = [
   'server-installer',
   'model-pack',
   'mobile-apk',
+  'public-doc',
+  'public-installer',
 ] as const;
 export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
 
@@ -190,3 +192,59 @@ export const MobileChannelManifestSchema = z.object({
   platforms: z.partialRecord(z.enum(MOBILE_PLATFORM_KEYS), MobilePlatformArtifactSchema),
 });
 export type MobileChannelManifest = z.infer<typeof MobileChannelManifestSchema>;
+
+export const PUBLIC_DOWNLOAD_CATEGORIES = [
+  'installer',
+  'mobile-app',
+  'guidebook',
+  'quick-card',
+  'datasheet',
+  'firmware',
+  'sbom',
+  'other',
+] as const;
+export type PublicDownloadCategory = (typeof PUBLIC_DOWNLOAD_CATEGORIES)[number];
+
+export const PUBLIC_DOWNLOAD_VISIBILITIES = [
+  'public',
+  'unlisted',
+  'archived',
+  'yanked',
+] as const;
+export type PublicDownloadVisibility = (typeof PUBLIC_DOWNLOAD_VISIBILITIES)[number];
+
+export const PublicDownloadItemSchema = z.object({
+  id: z.string().min(1),
+  category: z.enum(PUBLIC_DOWNLOAD_CATEGORIES),
+  title: z.string().min(1).max(200),
+  description: z.string().max(1000).default(''),
+  platform: z.string().min(1).max(64).default('universal'),
+  filename: z.string().min(1).max(255),
+  url: z.string().url(),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/i),
+  sizeBytes: z.number().int().positive(),
+  mimeType: z.string().min(1).max(160),
+  sigUrl: z.string().url().optional(),
+  viewUrl: z.string().url().optional(),
+  isDefault: z.boolean().optional(),
+});
+export type PublicDownloadItem = z.infer<typeof PublicDownloadItemSchema>;
+
+export const PublicDownloadReleaseSchema = z.object({
+  version: z.string().min(1).max(64),
+  releasedAt: z.string().min(1),
+  releaseNotes: z.string().default(''),
+  status: z.enum(['latest', 'archived']),
+  items: z.array(PublicDownloadItemSchema),
+});
+export type PublicDownloadRelease = z.infer<typeof PublicDownloadReleaseSchema>;
+
+export const PublicDownloadsCatalogSchema = z.object({
+  schemaVersion: z.literal(1),
+  publicSlug: z.string().regex(/^[a-z0-9][a-z0-9_-]{1,31}$/),
+  displayName: z.string().min(2).max(120),
+  generatedAt: z.string().min(1),
+  latestVersion: z.string().nullable(),
+  releases: z.array(PublicDownloadReleaseSchema),
+});
+export type PublicDownloadsCatalog = z.infer<typeof PublicDownloadsCatalogSchema>;

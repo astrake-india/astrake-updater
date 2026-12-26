@@ -8,6 +8,7 @@ import {
   PatchChannelManifestSchema,
   PatchManifestSchema,
   ProductUpdaterManifestSchema,
+  PublicDownloadsCatalogSchema,
   ServerChannelManifestSchema,
 } from '../packages/updater/src/manifest';
 
@@ -42,6 +43,11 @@ function main(): void {
   writeFileSync(
     join(SCHEMAS_DIR, 'patch-manifest.schema.json'),
     `${JSON.stringify(z.toJSONSchema(PatchManifestSchema), null, 2)}\n`,
+    'utf8',
+  );
+  writeFileSync(
+    join(SCHEMAS_DIR, 'public-downloads-catalog.schema.json'),
+    `${JSON.stringify(z.toJSONSchema(PublicDownloadsCatalogSchema), null, 2)}\n`,
     'utf8',
   );
   console.log(`Emitted updater JSON schemas into ${SCHEMAS_DIR}`);

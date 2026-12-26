@@ -1,4 +1,4 @@
-# @astrake/updater — Complete Verified Contract (v0.3.0)
+# @astrake/updater — Complete Verified Contract (v0.4.0)
 
 ## 1. Exported TypeScript Symbols (`@astrake/updater`)
 ```json
@@ -15,11 +15,16 @@
   "MobilePlatformArtifactSchema",
   "OtaClient",
   "PATCH_TIERS",
+  "PUBLIC_DOWNLOAD_CATEGORIES",
+  "PUBLIC_DOWNLOAD_VISIBILITIES",
   "PatchCatalogEntrySchema",
   "PatchChannelManifestSchema",
   "PatchFileEntrySchema",
   "PatchManifestSchema",
   "ProductUpdaterManifestSchema",
+  "PublicDownloadItemSchema",
+  "PublicDownloadReleaseSchema",
+  "PublicDownloadsCatalogSchema",
   "ServerChannelManifestSchema",
   "ServerPlatformArtifactSchema",
   "UPDATE_CHANNELS",
@@ -45,7 +50,8 @@
   "verifyDetachedBytes",
   "verifyDomainDigest",
   "verifyLiveRelease",
-  "verifyPatchManifest"
+  "verifyPatchManifest",
+  "verifyPublicDownloadsCatalog"
 ]
 ```
 
@@ -156,7 +162,9 @@ pub use tauri_bridge::bridge::{check_and_download_tauri_update, UpdateProgressEv
           "firmware",
           "server-installer",
           "model-pack",
-          "mobile-apk"
+          "mobile-apk",
+          "public-doc",
+          "public-installer"
         ]
       }
     },

@@ -6,12 +6,46 @@ import {
   FirmwareChannelManifestSchema,
   MobileChannelManifestSchema,
   PatchChannelManifestSchema,
+  PublicDownloadsCatalogSchema,
   ServerChannelManifestSchema,
   type ProductUpdaterManifest,
+  type PublicDownloadsCatalog,
   type ServerChannelManifest,
   type ServerPlatformArtifact,
   type UpdateChannel,
 } from './manifest';
+
+export function verifyPublicDownloadsCatalog(
+  rawBytes: Uint8Array | string,
+  sigText: string,
+  otaPublicKeyHex: string,
+): PublicDownloadsCatalog {
+  const bytes =
+    typeof rawBytes === 'string'
+      ? new Uint8Array(Buffer.from(rawBytes, 'utf8'))
+      : rawBytes;
+  const trimmedSig = sigText.trim();
+  const sigBase64 = /^[0-9a-f]{128}$/i.test(trimmedSig)
+    ? Buffer.from(trimmedSig, 'hex').toString('base64')
+    : trimmedSig;
+
+  if (!verifyDetachedBytes(bytes, sigBase64, otaPublicKeyHex)) {
+    throw new Error(
+      'OTA_SIGNATURE_INVALID: Detached Ed25519 signature verification failed for downloads.json',
+    );
+  }
+
+  let parsedRaw: unknown;
+  try {
+    parsedRaw = JSON.parse(Buffer.from(bytes).toString('utf8'));
+  } catch (err) {
+    throw new Error(
+      `Invalid downloads.json JSON: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+
+  return PublicDownloadsCatalogSchema.parse(parsedRaw);
+}
 
 export function verifyChannelManifestSignature<T>(params: {
   rawJson: Uint8Array | string;

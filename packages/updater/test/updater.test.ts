@@ -8,6 +8,9 @@ import {
   DEFAULT_EDGE_ORIGIN,
   MobileChannelManifestSchema,
   OtaClient,
+  PUBLIC_DOWNLOAD_CATEGORIES,
+  PUBLIC_DOWNLOAD_VISIBILITIES,
+  PublicDownloadsCatalogSchema,
   ServerChannelManifestSchema,
   UPDATE_CHANNELS,
   checkServerChannelUpdate,
@@ -21,6 +24,7 @@ import {
   unpackAndVerifyPatchBundle,
   verifyChannelManifestSignature,
   verifyLiveRelease,
+  verifyPublicDownloadsCatalog,
 } from '../src/index';
 
 describe('@astrake/updater', () => {
@@ -449,5 +453,85 @@ describe('@astrake/updater', () => {
     expect(liveReport.checks.some((c) => c.name === 'dev/mobile.json' && c.ok)).toBe(true);
     expect(liveReport.checks.some((c) => c.name === 'server/linux-x64' && c.ok)).toBe(true);
     expect(liveReport.checks.some((c) => c.name === 'mobile/android-apk' && c.ok)).toBe(true);
+  });
+
+  test('v0.4.0: PublicDownloadsCatalogSchema and verifyPublicDownloadsCatalog', () => {
+    expect(ARTIFACT_KINDS).toContain('public-doc');
+    expect(ARTIFACT_KINDS).toContain('public-installer');
+    expect(PUBLIC_DOWNLOAD_CATEGORIES).toContain('guidebook');
+    expect(PUBLIC_DOWNLOAD_CATEGORIES).toContain('quick-card');
+    expect(PUBLIC_DOWNLOAD_VISIBILITIES).toEqual(['public', 'unlisted', 'archived', 'yanked']);
+
+    const kp = generateEd25519KeyPair();
+    const otherKp = generateEd25519KeyPair();
+    const sha = 'a'.repeat(64);
+    const catalog = {
+      schemaVersion: 1 as const,
+      publicSlug: 'sample',
+      displayName: 'Sample Suite',
+      generatedAt: '2026-12-26T00:00:00.000Z',
+      latestVersion: '0.3.0',
+      releases: [
+        {
+          version: '0.3.0',
+          releasedAt: '2026-12-26T00:00:00.000Z',
+          releaseNotes: 'Initial public release',
+          status: 'latest' as const,
+          items: [
+            {
+              id: 'item-1',
+              category: 'guidebook' as const,
+              title: 'System Integrator Handbook',
+              description: 'Complete commissioning guide',
+              platform: 'universal',
+              filename: 'Sample-Handbook-v0.3.0.pdf',
+              url: 'https://downloads.example.com/public/sample/files/0.3.0/Sample-Handbook-v0.3.0.pdf',
+              sha256: sha,
+              sizeBytes: 3318355,
+              mimeType: 'application/pdf',
+              viewUrl: 'https://downloads.example.com/public/sample/files/0.3.0/Sample-Handbook-v0.3.0.pdf?view=1',
+              isDefault: true,
+            },
+          ],
+        },
+      ],
+    };
+
+    const raw = JSON.stringify(catalog, null, 2);
+    const sigBase64 = signDetachedBytes(Buffer.from(raw, 'utf8'), kp.privateKey);
+    const sigHex = Buffer.from(sigBase64, 'base64').toString('hex');
+
+    const verifiedB64 = verifyPublicDownloadsCatalog(raw, sigBase64, kp.publicKeyHex);
+    expect(verifiedB64.publicSlug).toBe('sample');
+    expect(verifiedB64.releases[0]?.items[0]?.category).toBe('guidebook');
+
+    const verifiedHex = verifyPublicDownloadsCatalog(Buffer.from(raw, 'utf8'), sigHex, kp.publicKeyHex);
+    expect(verifiedHex.latestVersion).toBe('0.3.0');
+
+    // Tampered payload rejected
+    expect(() =>
+      verifyPublicDownloadsCatalog(raw.replace('0.3.0', '9.9.9'), sigBase64, kp.publicKeyHex),
+    ).toThrow('OTA_SIGNATURE_INVALID');
+
+    // Wrong public key rejected
+    expect(() => verifyPublicDownloadsCatalog(raw, sigBase64, otherKp.publicKeyHex)).toThrow(
+      'OTA_SIGNATURE_INVALID',
+    );
+
+    // Invalid slug or sha256 rejected by schema
+    expect(
+      PublicDownloadsCatalogSchema.safeParse({ ...catalog, publicSlug: '../bad' }).success,
+    ).toBe(false);
+    expect(
+      PublicDownloadsCatalogSchema.safeParse({
+        ...catalog,
+        releases: [
+          {
+            ...catalog.releases[0]!,
+            items: [{ ...catalog.releases[0]!.items[0]!, sha256: 'not-a-hash' }],
+          },
+        ],
+      }).success,
+    ).toBe(false);
   });
 });
